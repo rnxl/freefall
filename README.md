@@ -22,6 +22,14 @@ Freefall is a voice and screen agent for macOS that works with any model: OpenAI
 
 ## Install
 
+### This fork: type to Hermes on Windows
+
+Use Hermes as the chat and vision planner, with Freefall as a fast native desktop
+executor. The new `freefall desktop` stdio MCP mode batches actions and returns a
+screenshot in the same call; it needs no voice input or second planner model.
+See [Windows + Hermes setup](docs/hermes-windows.md) and the
+[companion Hermes fork](https://github.com/rnxl/hermes-agent/tree/pre-release).
+
 macOS 14 or later on Apple silicon; Intel Macs are not supported ([see below](#intel-mac)). Windows and Linux are in preview: a Windows MSI (not signed yet) and a Linux AppImage are on the [releases page](https://github.com/walidboulanouar/freefall/releases).
 
 <p>

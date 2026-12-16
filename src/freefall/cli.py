@@ -1383,6 +1383,11 @@ def build_parser() -> argparse.ArgumentParser:
     mcp = sub.add_parser("mcp", help="expose local brain tools over stdio or HTTP")
     mcp.add_argument("--http", metavar="127.0.0.1:8766")
     mcp.set_defaults(func=cmd_mcp)
+    desktop = sub.add_parser("desktop", help="direct Windows desktop MCP for Hermes; no voice or planner")
+    desktop.add_argument("--mode", choices=("dry-run", "drive"), default="dry-run")
+    desktop.add_argument("--display", type=int, default=1, help="1 = primary display, 2 = second display")
+    desktop.add_argument("--max-edge", type=int, default=1280)
+    desktop.set_defaults(func=cmd_desktop)
     from .update import add_parser as add_update_parser
 
     add_update_parser(sub)  # freefall update check|download (design: src/freefall/update.py)
@@ -1699,6 +1704,12 @@ def cmd_mcp(args):
     from .mcp import run
 
     run(args.http)
+
+
+def cmd_desktop(args):
+    from .desktop import run
+
+    run(args)
 
 
 def main(argv: list[str] | None = None) -> int:
