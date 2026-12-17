@@ -9,8 +9,8 @@ or second model account is required. Hermes must use a vision-capable model.
 
 For the chat UI with bundled runtimes, download
 [Oxytocin for Windows](https://github.com/rnxl/oxytocin/releases).
-The [browser preview](https://github.com/rnxl/oxytocin) uses
-sample data and has no desktop access. The app is a fork of Nous Research's
+The local browser preview in the app checkout's `integrations/freefall/desktop/ui`
+folder uses sample data and has no desktop access. The app is a fork of Nous Research's
 Hermes Agent and uses this Freefall fork for native input and capture.
 
 ## Terminal setup

@@ -6,7 +6,7 @@ This is the Windows desktop-control companion to [Oxytocin](https://github.com/r
 
 Type a task in Oxytocin. Hermes uses your local vision model to choose actions, while this backend captures your Windows screen and executes native mouse and keyboard input. Its persistent MCP mode returns a batch's resulting screenshot in the same call. Voice input and a second planner model are not required.
 
-[Get the Windows app](https://github.com/rnxl/oxytocin/releases) · [Try the UI preview](https://github.com/rnxl/oxytocin) · [MCP setup and behavior](docs/hermes-windows.md)
+[Get the Windows app](https://github.com/rnxl/oxytocin/releases) · [UI preview source](https://github.com/rnxl/oxytocin/tree/pre-release/integrations/freefall/desktop/ui) · [MCP setup and behavior](docs/hermes-windows.md)
 
 The Oxytocin Windows app bundles this backend and its Python runtime. It keeps automatic discovery of large vision/tool models on your private network, a chat UI, a desktop preview, and a Stop control. The web preview uses sample responses and has no desktop access.
 
