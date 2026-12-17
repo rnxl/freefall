@@ -1,20 +1,28 @@
-# Windows desktop control from Hermes
+# Oxytocin: Windows desktop control from Hermes
 
 This fork adds a planner-free MCP transport. Type to Hermes; Hermes sees the screen,
 chooses actions, and calls Freefall's native Windows capture / SendInput executor.
 No microphone, transcription, Freefall planner, pointer-model service, GUI app,
 or second model account is required. Hermes must use a vision-capable model.
 
-## Setup
+## Windows app
+
+For the chat UI with bundled runtimes, download
+[Oxytocin for Windows](https://github.com/rnxl/oxytocin/releases).
+The [browser preview](https://github.com/rnxl/oxytocin) uses
+sample data and has no desktop access. The app is a fork of Nous Research's
+Hermes Agent and uses this Freefall fork for native input and capture.
+
+## Terminal setup
 
 Use Windows 10/11, an unlocked interactive desktop, and Python 3.11+.
 Clone the companion fork beside this checkout:
 
 ```powershell
-git clone -b pre-release https://github.com/rnxl/freefall.git
-git clone -b pre-release https://github.com/rnxl/hermes-agent.git
-cd hermes-agent
-.\Start-Freefall.ps1 -Setup
+git clone -b pre-release https://github.com/rnxl/oxytocin-freefall.git freefall
+git clone -b pre-release https://github.com/rnxl/oxytocin.git
+cd oxytocin
+.\Start-Oxytocin.ps1 -Setup
 ```
 
 The companion launcher prepares each project's separate dependency environment,
@@ -24,7 +32,7 @@ verifies it using a synthetic image and tool call. The other PC's model server
 must accept LAN connections. Discovery supports Ollama, LM Studio and compatible
 APIs; it rescans at startup when DHCP addresses change. See the companion fork's
 `integrations/freefall/README.md` for ports and server settings.
-Later run `.\Start-Freefall.ps1` without `-Setup`. Use `-DryRun` to record input
+Later run `.\Start-Oxytocin.ps1` without `-Setup`. Use `-DryRun` to record input
 without injecting it, or `-Display 2` for the second monitor.
 
 For another MCP client, first run `scripts/setup-desktop.ps1`. Configure a stdio
