@@ -9,6 +9,7 @@ from mcp.types import ImageContent, TextContent
 from pydantic import BaseModel, Field
 
 from .actions import DesktopAction
+from .browser import Browser
 from .session import Desktop
 
 
@@ -74,10 +75,24 @@ def build(*, live=False, display_index=1, max_edge=1280, desktop=None):
             result = await ctx.elicit(message=f"Allow desktop action {cmd.raw}? {verdict.reason}", schema=Approval)
             return result.action == "accept" and result.data.approve
 
-        if (actions is None) == (lines is None):
+        if bool(actions) == bool(lines):
             raise ValueError("Supply actions or lines, but not both")
-        commands = [action.line() for action in actions] if actions is not None else lines
+        commands = [action.line() for action in actions] if actions else lines
         return content(*(await state.act(frame_id, commands, confirm=confirm, settle_ms=settle_ms)))
+
+    @server.tool()
+    async def desktop_open_url(url: str, ctx: Context, browser: Browser = "default"):
+        """Open an HTTP(S) URL through Windows, starting the requested browser if closed.
+
+        Prefer this to keyboard shortcuts for opening a website. Browser choices are
+        default, chromium, chrome, edge or firefox. Returns a real launch receipt and
+        screenshot. Only known installed browsers can be launched; no arbitrary commands.
+        """
+        async def confirm(address, choice):
+            result = await ctx.elicit(message=f"[open_url] Open {address} in {choice}?", schema=Approval)
+            return result.action == "accept" and result.data.approve
+
+        return content(*(await state.open_url(url, browser, confirm=confirm)))
 
     @server.tool()
     async def desktop_stop():

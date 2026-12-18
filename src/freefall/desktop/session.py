@@ -203,6 +203,44 @@ class Desktop:
             return None
         return await ask(commands[-1], Verdict("confirm", f"Approve this complete browser navigation: focus the address bar, type {url}, and press Enter. Confirmation happens before any input."))
 
+    async def open_url(self, url, browser, *, confirm=None):
+        from .browser import browser_process, dispatch, normalize_url, ready
+        from .context_win import input_available, snapshot
+
+        url = normalize_url(url)
+        async with self.lock:
+            if self.kill.stopped:
+                raise ValueError(self.kill.reason)
+            if self.live and self.native_display and sys.platform == "win32" and not input_available():
+                raise ValueError("Unlock Windows before opening a browser")
+            self.busy = self.confirming = True
+            try:
+                approved = not self.live or bool(confirm and await confirm(url, browser))
+                self.confirming = False
+                if not approved or self.kill.stopped:
+                    metadata, jpeg = self._capture()
+                    metadata.update(results=[{"line": "open_url " + url, "status": "blocked", "reason": "Browser opening was not confirmed"}])
+                    return metadata, jpeg
+                with acting():
+                    receipt = dispatch(url, browser) if self.live else {"url": url, "browser": browser}
+                # Browser startup and page loading are asynchronous. Wait for the requested
+                # host to appear in a real browser title, with a bounded startup deadline.
+                started = time.monotonic()
+                deadline = started + 10
+                while True:
+                    facts = snapshot(self.display, 1, 1) if self.live else {}
+                    foreground = facts.get("foreground") or {}
+                    running = time.monotonic() - started >= 1 and browser_process(foreground, browser)
+                    if self.kill.stopped or not self.live or ready(foreground, url, browser) or running or time.monotonic() >= deadline:
+                        break
+                    await asyncio.sleep(0.25)
+                metadata, jpeg = self._capture()
+                metadata.update(opened_url=receipt, results=[{"line": "open_url " + url,
+                                 "status": "executed" if self.live else "dry-run"}])
+                return metadata, jpeg
+            finally:
+                self.busy = self.confirming = False
+
     async def act(self, frame_id, lines, *, confirm=None, settle_ms=60):
         if not 0 <= settle_ms <= 1000:
             raise ValueError("settle_ms must be between 0 and 1000")

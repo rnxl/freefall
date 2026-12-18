@@ -96,6 +96,21 @@ def test_navigation_confirmation_precedes_all_input_and_is_reused(desktop, monke
     asyncio.run(scenario())
 
 
+def test_dry_run_browser_open_does_not_launch_or_prompt(desktop, monkeypatch):
+    async def forbidden(*_):
+        raise AssertionError("Dry-run must not ask for live browser authorization")
+    def launch(*_):
+        raise AssertionError("Dry-run must not open a browser")
+    monkeypatch.setattr("freefall.desktop.browser.dispatch", launch)
+
+    async def scenario():
+        metadata, image = await desktop.open_url("https://github.com", "chromium", confirm=forbidden)
+        assert metadata["results"] == [{"line":"open_url https://github.com/", "status":"dry-run"}]
+        assert image.startswith(b"\xff\xd8")
+
+    asyncio.run(scenario())
+
+
 def test_entire_batch_validated_before_first_input(desktop):
     async def scenario():
         first, _ = await desktop.observe()
