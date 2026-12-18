@@ -8,6 +8,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ImageContent, TextContent
 from pydantic import BaseModel, Field
 
+from .actions import DesktopAction
 from .session import Desktop
 
 
@@ -51,10 +52,15 @@ def build(*, live=False, display_index=1, max_edge=1280, desktop=None):
         return content(*(await state.observe()))
 
     @server.tool()
-    async def desktop_act(frame_id: str, lines: list[str], ctx: Context, settle_ms: int = 60):
+    async def desktop_act(frame_id: str, ctx: Context, actions: list[DesktopAction] | None = None,
+                          lines: list[str] | None = None, settle_ms: int = 60):
         """Run 1-32 commands and return results AND a fresh screenshot in this same call.
 
-        Use the latest frame_id. Commands: click X Y [left|right|middle], double X Y,
+        Prefer structured actions, for example [{"op":"press","keys":"ctrl+l"},
+        {"op":"type","text":"https://example.com"},{"op":"press","keys":"enter"}].
+        type.text is exact text: never add command quotes or escaped outer quotes.
+        Supply actions OR legacy lines, never both. Use the latest frame_id.
+        Legacy commands: click X Y [left|right|middle], double X Y,
         move X Y, drag X1 Y1 X2 Y2, scroll X Y DX DY (negative DY is down),
         type "text", press ctrl+l, press win, press enter, wait MS, hold KEY, release KEY.
         Coordinates refer to the returned JPEG, not physical screen pixels. Quoted text uses
@@ -68,7 +74,10 @@ def build(*, live=False, display_index=1, max_edge=1280, desktop=None):
             result = await ctx.elicit(message=f"Allow desktop action {cmd.raw}? {verdict.reason}", schema=Approval)
             return result.action == "accept" and result.data.approve
 
-        return content(*(await state.act(frame_id, lines, confirm=confirm, settle_ms=settle_ms)))
+        if (actions is None) == (lines is None):
+            raise ValueError("Supply actions or lines, but not both")
+        commands = [action.line() for action in actions] if actions is not None else lines
+        return content(*(await state.act(frame_id, commands, confirm=confirm, settle_ms=settle_ms)))
 
     @server.tool()
     async def desktop_stop():

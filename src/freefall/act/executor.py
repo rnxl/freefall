@@ -72,6 +72,10 @@ class Executor:
             raise
         if res.error:
             self.release_all()
+        if self.live and getattr(self.backend, "name", "") == "sendinput" and cmd.verb == "press" and not res.error:
+            # SendInput queues keys faster than a Windows app commits shortcut focus.
+            # Chrome can otherwise receive "ttps://..." when typing follows Ctrl+L.
+            await asyncio.sleep(0.075)
         res.posted_t = self.clock.now()
         res.injected = self.live and res.error is None
         return res

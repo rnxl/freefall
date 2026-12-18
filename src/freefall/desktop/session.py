@@ -19,7 +19,7 @@ from ..clock import SessionClock
 from ..commands import Command, parse_line
 from ..decide.local import LocalDecider
 from ..safety.acting import acting
-from ..safety.gate import SafetyGate
+from ..safety.gate import SafetyGate, Verdict
 from ..safety.killswitch import KillSwitch
 from ..types import Frame
 
@@ -94,7 +94,7 @@ class Desktop:
             raise ValueError(self.kill.reason)
         foreground = self._foreground()
         user_events = self.monitor.user_events if self.monitor else 0
-        image = self.capture.grab(self.display, self.max_edge)
+        image = self._grab()
         jpeg = encode_jpeg(image, 75)
         digest = hashlib.sha256(image.tobytes()).hexdigest()
         self.sequence += 1
@@ -103,7 +103,7 @@ class Desktop:
         self.image = image.copy()
         self.foreground = foreground
         self.user_events = user_events
-        return {
+        metadata = {
             "frame_id": self.frame_id,
             "sequence": self.sequence,
             "width": image.width,
@@ -114,7 +114,18 @@ class Desktop:
             "stop_reason": self.kill.reason,
             "capture_ms": round((time.perf_counter() - started) * 1000, 2),
             "screen_hash": digest,
-        }, jpeg
+        }
+        if self.native_display and sys.platform == "win32":
+            from .context_win import snapshot
+            metadata["desktop"] = snapshot(self.display, image.width, image.height)
+        return metadata, jpeg
+
+    def _grab(self):
+        if self.native_display and sys.platform == "win32":
+            from .overlay import paused
+            with paused():
+                return self.capture.grab(self.display, self.max_edge)
+        return self.capture.grab(self.display, self.max_edge)
 
     async def observe(self):
         async with self.lock:
@@ -181,6 +192,17 @@ class Desktop:
             raise ValueError("A batch may wait at most 5000 ms")
         return commands
 
+    async def _confirm_navigation(self, commands, ask):
+        if not (self.live and self.native_display and sys.platform == "win32" and self.gate.confirmations):
+            return None
+        from .context_win import process_info
+        from .navigation import navigation_url
+
+        url = navigation_url(commands, process_info(self._foreground())["process"])
+        if not url:
+            return None
+        return await ask(commands[-1], Verdict("confirm", f"Approve this complete browser navigation: focus the address bar, type {url}, and press Enter. Confirmation happens before any input."))
+
     async def act(self, frame_id, lines, *, confirm=None, settle_ms=60):
         if not 0 <= settle_ms <= 1000:
             raise ValueError("settle_ms must be between 0 and 1000")
@@ -197,8 +219,11 @@ class Desktop:
             self.frame_id = None  # A retry can never replay a partially completed batch.
             results = []
             started = time.perf_counter()
+            navigation_approved = False
 
             async def ask(cmd, verdict):
+                if navigation_approved:
+                    return not self.kill.stopped
                 window = self._foreground()
                 self.confirming = True
                 try:
@@ -218,12 +243,22 @@ class Desktop:
                         raise ValueError("Display geometry changed; restart the desktop connection")
                     # Check observed targets and focus; a blinking caret or a background clock
                     # must not invalidate every batch. MSS excludes the pointer itself.
-                    before = self.capture.grab(self.display, self.max_edge)
+                    before = self._grab()
                     if self._changed(commands, before):
                         metadata, jpeg = self._capture()
                         metadata.update(results=[], blocked="Screen changed since observation; inspect this new frame")
                         return metadata, jpeg
+                    navigation_approved = await self._confirm_navigation(commands, ask)
+                    if navigation_approved is False:
+                        metadata, jpeg = self._capture()
+                        metadata.update(results=[{"line": commands[0].raw, "status": "blocked", "reason": "Browser navigation was not confirmed"}])
+                        return metadata, jpeg
                     for cmd in commands:
+                        if self.native_display and sys.platform == "win32":
+                            from .context_win import input_available
+                            if not input_available():
+                                results.append({"line": cmd.raw, "status": "blocked", "reason": "Windows is locked or its interactive session is unavailable. Unlock Windows before continuing."})
+                                break
                         if self.kill.stopped:
                             results.append({"line": cmd.raw, "status": "stopped", "reason": self.kill.reason})
                             break

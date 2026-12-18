@@ -1,6 +1,7 @@
 """Contracts for the planner-free Windows desktop transport."""
 
 import asyncio
+import sys
 from contextlib import nullcontext
 
 import pytest
@@ -10,6 +11,24 @@ from PIL import Image
 from freefall.act.quartz import DryRunBackend
 from freefall.desktop.session import Desktop
 from freefall.types import DisplayGeometry
+from freefall.safety.gate import Verdict
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows session guard")
+def test_unavailable_native_desktop_posts_no_input(desktop, monkeypatch):
+    desktop.native_display = True
+    monkeypatch.setattr("freefall.desktop.session.list_displays", lambda: [desktop.display])
+    monkeypatch.setattr("freefall.desktop.context_win.input_available", lambda: False)
+    monkeypatch.setattr("freefall.desktop.context_win.snapshot", lambda *_: {"input_available": False})
+
+    async def scenario():
+        observed, _ = await desktop.observe()
+        result, _ = await desktop.act(observed["frame_id"], ["move 50 60"], settle_ms=0)
+        assert result["results"][0]["status"] == "blocked"
+        assert "locked" in result["results"][0]["reason"]
+        assert not desktop.executor.backend.posted
+
+    asyncio.run(scenario())
 
 
 class Capture:
@@ -41,6 +60,38 @@ def test_batch_returns_new_image_and_consumes_frame(desktop):
         with pytest.raises(ValueError, match="consumed"):
             await desktop.act(first["frame_id"], ['type "duplicate"'], settle_ms=0)
         assert len(events) == count
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_navigation_confirmation_precedes_all_input_and_is_reused(desktop, monkeypatch, approved):
+    asked = []
+
+    async def restored(_window):
+        return True
+
+    async def preflight(commands, ask):
+        return await ask(commands[-1], Verdict("confirm", "Approve the complete navigation"))
+
+    async def confirm(_command, _verdict):
+        assert not desktop.executor.backend.posted
+        asked.append(True)
+        return approved
+
+    monkeypatch.setattr(desktop, "_foreground", lambda: 17)
+    monkeypatch.setattr(desktop, "_restore_foreground", restored)
+    monkeypatch.setattr(desktop, "_confirm_navigation", preflight)
+    desktop.gate.live = True
+
+    async def scenario():
+        first, _ = await desktop.observe()
+        result, _ = await desktop.act(first["frame_id"], ['press ctrl+l', 'type "https://github.com"', 'press enter'], confirm=confirm, settle_ms=0)
+        assert asked == [True]
+        assert bool(desktop.executor.backend.posted) == approved
+        assert len(result["results"]) == (3 if approved else 1)
+        if not approved:
+            assert result["results"][0]["status"] == "blocked"
 
     asyncio.run(scenario())
 
